@@ -1,0 +1,1161 @@
+name: Build BigText Modern APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate BigText Studio Project (Android 8 - 16)
+        run: |
+          mkdir -p app/src/main/java/com/bigtext/studio
+
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "BigTextStudio"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.bigtext.studio'
+              compileSdk 35
+              defaultConfig {
+                  applicationId "com.bigtext.studio"
+                  minSdk 26
+                  targetSdk 35
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              buildTypes {
+                  debug {
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="Big Text"
+                  android:allowBackup="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <activity
+                      android:name=".DisplayActivity"
+                      android:exported="false"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:screenOrientation="sensorLandscape" />
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/bigtext/studio/FontStyle.java
+          package com.bigtext.studio;
+
+          import android.graphics.Paint;
+          import android.graphics.Typeface;
+          import android.os.Build;
+          import android.widget.TextView;
+
+          public class FontStyle {
+              public static final int WIDE = 0;      // Широкий как на референсе (9/08, T.029)
+              public static final int BOLD = 1;      // Мощный гротеск
+              public static final int THIN = 2;      // Тонкий минимал
+              public static final int MONO = 3;      // Техно / Моноширинный
+              public static final int SERIF = 4;     // Классика
+              public static final int CONDENSED = 5; // Высокий узкий постерный
+
+              public static final String[] NAMES = {
+                  "Wide", "Bold", "Thin", "Mono", "Serif", "Poster"
+              };
+
+              public static void applyToPaint(Paint p, int style) {
+                  p.setTextScaleX(1.0f);
+                  p.setLetterSpacing(0.0f);
+                  p.setFakeBoldText(false);
+                  switch (style) {
+                      case WIDE:
+                          p.setTypeface(makeTypeface(Typeface.SANS_SERIF, 500));
+                          p.setTextScaleX(1.28f);
+                          p.setLetterSpacing(0.06f);
+                          break;
+                      case BOLD:
+                          p.setTypeface(makeTypeface(Typeface.SANS_SERIF, 800));
+                          p.setTextScaleX(1.0f);
+                          p.setLetterSpacing(-0.02f);
+                          break;
+                      case THIN:
+                          p.setTypeface(makeTypeface(Typeface.SANS_SERIF, 200));
+                          p.setTextScaleX(1.08f);
+                          p.setLetterSpacing(0.08f);
+                          break;
+                      case MONO:
+                          p.setTypeface(makeTypeface(Typeface.MONOSPACE, 600));
+                          p.setTextScaleX(1.0f);
+                          p.setLetterSpacing(0.02f);
+                          break;
+                      case SERIF:
+                          p.setTypeface(makeTypeface(Typeface.SERIF, 700));
+                          p.setTextScaleX(1.02f);
+                          p.setLetterSpacing(0.01f);
+                          break;
+                      case CONDENSED:
+                          p.setTypeface(makeTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD), 800));
+                          p.setTextScaleX(0.82f);
+                          p.setLetterSpacing(0.02f);
+                          break;
+                  }
+              }
+
+              public static void applyToTextView(TextView tv, int style) {
+                  tv.setTextScaleX(1.0f);
+                  tv.setLetterSpacing(0.0f);
+                  switch (style) {
+                      case WIDE:
+                          tv.setTypeface(makeTypeface(Typeface.SANS_SERIF, 500));
+                          tv.setTextScaleX(1.22f);
+                          tv.setLetterSpacing(0.05f);
+                          break;
+                      case BOLD:
+                          tv.setTypeface(makeTypeface(Typeface.SANS_SERIF, 800));
+                          break;
+                      case THIN:
+                          tv.setTypeface(makeTypeface(Typeface.SANS_SERIF, 200));
+                          tv.setLetterSpacing(0.06f);
+                          break;
+                      case MONO:
+                          tv.setTypeface(makeTypeface(Typeface.MONOSPACE, 600));
+                          break;
+                      case SERIF:
+                          tv.setTypeface(makeTypeface(Typeface.SERIF, 700));
+                          break;
+                      case CONDENSED:
+                          tv.setTypeface(makeTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD), 800));
+                          tv.setTextScaleX(0.85f);
+                          break;
+                  }
+              }
+
+              private static Typeface makeTypeface(Typeface base, int weight) {
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      return Typeface.create(base, weight, false);
+                  }
+                  return Typeface.create(base, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/bigtext/studio/BigTextView.java
+          package com.bigtext.studio;
+
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.os.SystemClock;
+          import android.text.Layout;
+          import android.text.StaticLayout;
+          import android.text.TextPaint;
+          import android.view.View;
+
+          public class BigTextView extends View {
+              public static final int MODE_AUTO = 0;
+              public static final int MODE_STATIC = 1;
+              public static final int MODE_CONVEYOR = 2;
+
+              private String text = "HELLO";
+              private int fontStyle = FontStyle.WIDE;
+              private int mode = MODE_AUTO;
+              private int bgColor = 0xFFE6E7E9;
+              private int textColor = 0xFF1C1D1F;
+              private float speedDpPerSec = 240f;
+              private boolean mirror = false;
+              private boolean pulse = false;
+              private boolean paused = false;
+
+              private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+              private StaticLayout cachedStaticLayout;
+              private int cachedW = 0, cachedH = 0;
+              private boolean useConveyorNow = false;
+
+              private float scrollOffset = 0f;
+              private float singleChunkWidth = 0f;
+              private String conveyorChunk = "";
+              private long lastFrameMs = 0L;
+
+              public BigTextView(Context context) {
+                  super(context);
+              }
+
+              public void configure(String text, int fontStyle, int mode,
+                                    int bgColor, int textColor, float speedDpPerSec,
+                                    boolean mirror, boolean pulse) {
+                  this.text = (text == null || text.trim().isEmpty()) ? "BIG TEXT" : text.trim();
+                  this.fontStyle = fontStyle;
+                  this.mode = mode;
+                  this.bgColor = bgColor;
+                  this.textColor = textColor;
+                  this.speedDpPerSec = speedDpPerSec;
+                  this.mirror = mirror;
+                  this.pulse = pulse;
+                  this.cachedW = 0;
+                  this.scrollOffset = 0f;
+                  this.lastFrameMs = SystemClock.uptimeMillis();
+                  invalidate();
+              }
+
+              public void setPaused(boolean paused) {
+                  this.paused = paused;
+                  this.lastFrameMs = SystemClock.uptimeMillis();
+                  invalidate();
+              }
+
+              public boolean isPaused() {
+                  return paused;
+              }
+
+              public void toggleMirror() {
+                  this.mirror = !this.mirror;
+                  invalidate();
+              }
+
+              private void prepareLayout(int w, int h) {
+                  if (w <= 0 || h <= 0) return;
+                  cachedW = w;
+                  cachedH = h;
+
+                  FontStyle.applyToPaint(textPaint, fontStyle);
+                  textPaint.setColor(textColor);
+
+                  String singleLine = text.replace("\n", "   ");
+
+                  if (mode == MODE_CONVEYOR) {
+                      useConveyorNow = true;
+                  } else if (mode == MODE_STATIC) {
+                      useConveyorNow = false;
+                  } else {
+                      // Авто: если текст длинный (> 16 символов), запускаем конвейер
+                      useConveyorNow = singleLine.length() > 16;
+                  }
+
+                  if (useConveyorNow) {
+                      float targetTextSize = h * 0.62f;
+                      textPaint.setTextSize(targetTextSize);
+                      conveyorChunk = singleLine + "   •   ";
+                      singleChunkWidth = textPaint.measureText(conveyorChunk);
+                      if (singleChunkWidth < 10f) singleChunkWidth = 10f;
+                  } else {
+                      int padX = (int) (w * 0.06f);
+                      int padY = (int) (h * 0.08f);
+                      int availW = Math.max(10, w - padX * 2);
+                      int availH = Math.max(10, h - padY * 2);
+
+                      float low = 16f;
+                      float high = Math.min(availH * 0.95f, availW * 0.95f);
+                      float best = low;
+
+                      for (int iter = 0; iter < 16; iter++) {
+                          float mid = (low + high) * 0.5f;
+                          textPaint.setTextSize(mid);
+                          StaticLayout sl = StaticLayout.Builder
+                                  .obtain(text, 0, text.length(), textPaint, availW)
+                                  .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                                  .setIncludePad(false)
+                                  .setLineSpacing(0f, 1.05f)
+                                  .build();
+
+                          boolean fitsH = sl.getHeight() <= availH;
+                          boolean fitsW = true;
+                          for (int i = 0; i < sl.getLineCount(); i++) {
+                              if (sl.getLineWidth(i) > availW + 2f) {
+                                  fitsW = false;
+                                  break;
+                              }
+                          }
+                          if (fitsH && fitsW) {
+                              best = mid;
+                              low = mid;
+                          } else {
+                              high = mid;
+                          }
+                      }
+
+                      textPaint.setTextSize(best);
+                      cachedStaticLayout = StaticLayout.Builder
+                              .obtain(text, 0, text.length(), textPaint, availW)
+                              .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                              .setIncludePad(false)
+                              .setLineSpacing(0f, 1.05f)
+                              .build();
+                  }
+              }
+
+              @Override
+              protected void onDraw(Canvas canvas) {
+                  super.onDraw(canvas);
+                  int w = getWidth();
+                  int h = getHeight();
+                  if (w <= 0 || h <= 0) return;
+
+                  if (w != cachedW || h != cachedH) {
+                      prepareLayout(w, h);
+                  }
+
+                  canvas.drawColor(bgColor);
+
+                  long now = SystemClock.uptimeMillis();
+                  float dt = Math.min(0.05f, Math.max(0f, (now - lastFrameMs) / 1000f));
+                  lastFrameMs = now;
+
+                  int alpha = 255;
+                  if (pulse && !paused) {
+                      double wave = (Math.sin(now / 260.0) + 1.0) * 0.5;
+                      alpha = (int) (75 + 180 * wave);
+                  }
+                  textPaint.setAlpha(alpha);
+
+                  canvas.save();
+                  if (mirror) {
+                      canvas.scale(-1f, 1f, w * 0.5f, h * 0.5f);
+                  }
+
+                  if (useConveyorNow) {
+                      if (!paused) {
+                          float density = getResources().getDisplayMetrics().density;
+                          scrollOffset += speedDpPerSec * density * dt;
+                          if (scrollOffset >= singleChunkWidth) {
+                              scrollOffset -= singleChunkWidth;
+                          }
+                      }
+
+                      Paint.FontMetrics fm = textPaint.getFontMetrics();
+                      float baseline = (h * 0.5f) - ((fm.ascent + fm.descent) * 0.5f);
+
+                      float x = w * 0.15f - scrollOffset;
+                      while (x > 0) {
+                          x -= singleChunkWidth;
+                      }
+                      while (x < w + singleChunkWidth) {
+                          canvas.drawText(conveyorChunk, x, baseline, textPaint);
+                          x += singleChunkWidth;
+                      }
+                  } else if (cachedStaticLayout != null) {
+                      float padX = w * 0.06f;
+                      float top = (h - cachedStaticLayout.getHeight()) * 0.5f;
+                      canvas.translate(padX, top);
+                      cachedStaticLayout.draw(canvas);
+                  }
+
+                  canvas.restore();
+
+                  if ((useConveyorNow || pulse) && !paused) {
+                      postInvalidateOnAnimation();
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/bigtext/studio/DisplayActivity.java
+          package com.bigtext.studio;
+
+          import android.app.Activity;
+          import android.content.pm.ActivityInfo;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.view.WindowInsets;
+          import android.view.WindowInsetsController;
+          import android.view.WindowManager;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          public class DisplayActivity extends Activity {
+              private BigTextView bigTextView;
+              private LinearLayout controlsBar;
+              private boolean controlsVisible = true;
+              private boolean isLandscape = true;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+                  String text = getIntent().getStringExtra("text");
+                  int fontStyle = getIntent().getIntExtra("fontStyle", FontStyle.WIDE);
+                  int mode = getIntent().getIntExtra("mode", BigTextView.MODE_AUTO);
+                  int bgColor = getIntent().getIntExtra("bgColor", 0xFFE6E7E9);
+                  int textColor = getIntent().getIntExtra("textColor", 0xFF1C1D1F);
+                  float speed = getIntent().getFloatExtra("speed", 240f);
+                  boolean mirror = getIntent().getBooleanExtra("mirror", false);
+                  boolean pulse = getIntent().getBooleanExtra("pulse", false);
+
+                  FrameLayout root = new FrameLayout(this);
+
+                  bigTextView = new BigTextView(this);
+                  bigTextView.configure(text, fontStyle, mode, bgColor, textColor, speed, mirror, pulse);
+                  bigTextView.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          controlsVisible = !controlsVisible;
+                          controlsBar.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
+                      }
+                  });
+                  root.addView(bigTextView, new FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  // Плавающая полупрозрачная панель управления сверху справа
+                  controlsBar = new LinearLayout(this);
+                  controlsBar.setOrientation(LinearLayout.HORIZONTAL);
+                  controlsBar.setGravity(Gravity.CENTER_VERTICAL);
+                  GradientDrawable barBg = new GradientDrawable();
+                  barBg.setColor(0xCC1C1D1F);
+                  barBg.setCornerRadius(dp(24));
+                  controlsBar.setBackground(barBg);
+                  controlsBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+
+                  final TextView pauseBtn = makeMiniControl("❚❚");
+                  pauseBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          boolean next = !bigTextView.isPaused();
+                          bigTextView.setPaused(next);
+                          pauseBtn.setText(next ? "▶" : "❚❚");
+                      }
+                  });
+                  controlsBar.addView(pauseBtn);
+
+                  TextView mirrorBtn = makeMiniControl("⇄");
+                  mirrorBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          bigTextView.toggleMirror();
+                      }
+                  });
+                  controlsBar.addView(mirrorBtn);
+
+                  TextView rotateBtn = makeMiniControl("⟳");
+                  rotateBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          isLandscape = !isLandscape;
+                          setRequestedOrientation(isLandscape
+                                  ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                  : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                      }
+                  });
+                  controlsBar.addView(rotateBtn);
+
+                  TextView closeBtn = makeMiniControl("✕");
+                  closeBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          finish();
+                      }
+                  });
+                  controlsBar.addView(closeBtn);
+
+                  FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  barParams.gravity = Gravity.TOP | Gravity.END;
+                  barParams.topMargin = dp(16);
+                  barParams.rightMargin = dp(16);
+                  root.addView(controlsBar, barParams);
+
+                  setContentView(root);
+                  hideSystemBars();
+
+                  // Автоматически прячем кнопки через 2.5 секунды
+                  controlsBar.postDelayed(new Runnable() {
+                      @Override
+                      public void run() {
+                          controlsVisible = false;
+                          controlsBar.setVisibility(View.GONE);
+                      }
+                  }, 2500);
+              }
+
+              private TextView makeMiniControl(String icon) {
+                  TextView tv = new TextView(this);
+                  tv.setText(icon);
+                  tv.setTextColor(Color.WHITE);
+                  tv.setTextSize(17);
+                  tv.setTypeface(null, Typeface.BOLD);
+                  tv.setGravity(Gravity.CENTER);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(40));
+                  lp.leftMargin = dp(2);
+                  lp.rightMargin = dp(2);
+                  tv.setLayoutParams(lp);
+                  return tv;
+              }
+
+              @SuppressWarnings("deprecation")
+              private void hideSystemBars() {
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      WindowInsetsController ctrl = getWindow().getInsetsController();
+                      if (ctrl != null) {
+                          ctrl.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                          ctrl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                      }
+                  } else {
+                      getWindow().getDecorView().setSystemUiVisibility(
+                              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                              | View.SYSTEM_UI_FLAG_FULLSCREEN
+                              | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                              | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                              | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                              | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                  }
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) hideSystemBars();
+              }
+
+              private int dp(int v) {
+                  return (int) (v * getResources().getDisplayMetrics().density);
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/bigtext/studio/MainActivity.java
+          package com.bigtext.studio;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.Drawable;
+          import android.graphics.drawable.GradientDrawable;
+          import android.graphics.drawable.LayerDrawable;
+          import android.os.Bundle;
+          import android.text.Editable;
+          import android.text.TextWatcher;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.EditText;
+          import android.widget.HorizontalScrollView;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.SeekBar;
+          import android.widget.TextView;
+
+          import org.json.JSONArray;
+
+          import java.text.SimpleDateFormat;
+          import java.util.ArrayList;
+          import java.util.Date;
+          import java.util.Locale;
+
+          public class MainActivity extends Activity {
+
+              private static final String PREFS = "BigTextStudioPrefs";
+              private static final String KEY_HISTORY = "history_json";
+
+              // Палитра с референса: мягкий холодно-светлый неоморфизм
+              private static final int COL_BG = Color.parseColor("#DFE0E2");
+              private static final int COL_PANEL = Color.parseColor("#E8E9EB");
+              private static final int COL_CARD = Color.parseColor("#ECEEEF");
+              private static final int COL_HIGHLIGHT = Color.parseColor("#F8F9FA");
+              private static final int COL_SHADOW = Color.parseColor("#C2C4C8");
+              private static final int COL_INSET_OUTER = Color.parseColor("#C9CBCF");
+              private static final int COL_INSET_INNER = Color.parseColor("#DADCDE");
+              private static final int COL_TEXT_MAIN = Color.parseColor("#1D1E20");
+              private static final int COL_TEXT_SUB = Color.parseColor("#6E7176");
+              private static final int COL_BADGE = Color.parseColor("#B5B7BC");
+
+              // Темы экрана показа (фон, текст, название)
+              private static final int[] THEME_BG = {
+                  0xFFE6E7E9, 0xFF111214, 0xFF0E0F11, 0xFF1C1D1F
+              };
+              private static final int[] THEME_FG = {
+                  0xFF1C1D1F, 0xFFF3F4F6, 0xFFFFE600, 0xFFB8ECE0
+              };
+              private static final String[] THEME_NAMES = {
+                  "Light", "OLED", "Neon", "Mint"
+              };
+
+              private EditText inputEdit;
+              private TextView previewText;
+              private TextView speedLabel;
+              private LinearLayout fontRow, modeRow, themeRow, historyRow;
+              private TextView mirrorPill, pulsePill;
+
+              private int selectedFont = FontStyle.WIDE;
+              private int selectedMode = BigTextView.MODE_AUTO;
+              private int selectedTheme = 0;
+              private int speedLevel = 240; // dp/sec
+              private boolean mirrorOn = false;
+              private boolean pulseOn = false;
+
+              private ArrayList<String> history = new ArrayList<String>();
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().setStatusBarColor(COL_BG);
+                  getWindow().setNavigationBarColor(COL_BG);
+                  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                  loadHistory();
+
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.setBackgroundColor(COL_BG);
+                  scroll.setFillViewport(true);
+
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(dp(18), dp(22), dp(18), dp(24));
+                  scroll.addView(root);
+
+                  // Главная неоморфная карточка (как на референсе)
+                  LinearLayout mainPanel = new LinearLayout(this);
+                  mainPanel.setOrientation(LinearLayout.VERTICAL);
+                  mainPanel.setBackground(makeNeumorphic(COL_PANEL, COL_SHADOW, 30));
+                  mainPanel.setPadding(dp(18), dp(20), dp(18), dp(20));
+
+                  // Шапка: Дата/Время в широком стиле + круглые значки справа
+                  LinearLayout headerRow = new LinearLayout(this);
+                  headerRow.setOrientation(LinearLayout.HORIZONTAL);
+                  headerRow.setGravity(Gravity.TOP);
+
+                  LinearLayout leftHeader = new LinearLayout(this);
+                  leftHeader.setOrientation(LinearLayout.VERTICAL);
+
+                  String dateStr = new SimpleDateFormat("dd/MM", Locale.getDefault()).format(new Date());
+                  TextView dateTitle = new TextView(this);
+                  dateTitle.setText(dateStr);
+                  dateTitle.setTextColor(COL_TEXT_MAIN);
+                  dateTitle.setTextSize(28);
+                  FontStyle.applyToTextView(dateTitle, FontStyle.WIDE);
+                  leftHeader.addView(dateTitle);
+
+                  TextView subTitle = new TextView(this);
+                  subTitle.setText("BIG TEXT");
+                  subTitle.setTextColor(COL_TEXT_MAIN);
+                  subTitle.setTextSize(22);
+                  FontStyle.applyToTextView(subTitle, FontStyle.THIN);
+                  leftHeader.addView(subTitle);
+
+                  headerRow.addView(leftHeader, new LinearLayout.LayoutParams(
+                          0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                  // Декоративные круглые бейджи как R / 24 на референсе
+                  LinearLayout badgeGroup = new LinearLayout(this);
+                  badgeGroup.setOrientation(LinearLayout.HORIZONTAL);
+                  badgeGroup.addView(makeOutlineCircle("B"));
+                  LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(30), dp(30));
+                  sp.leftMargin = dp(6);
+                  TextView c2 = makeOutlineCircle("T");
+                  badgeGroup.addView(c2, sp);
+                  headerRow.addView(badgeGroup);
+
+                  LinearLayout.LayoutParams hrParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  hrParams.bottomMargin = dp(16);
+                  mainPanel.addView(headerRow, hrParams);
+
+                  // Вдавленное поле ввода (Inset capsule)
+                  LinearLayout inputBox = new LinearLayout(this);
+                  inputBox.setOrientation(LinearLayout.VERTICAL);
+                  inputBox.setBackground(makeInsetGroove(22));
+                  inputBox.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+                  inputEdit = new EditText(this);
+                  inputEdit.setHint("Введи текст для показа...");
+                  inputEdit.setHintTextColor(COL_TEXT_SUB);
+                  inputEdit.setTextColor(COL_TEXT_MAIN);
+                  inputEdit.setTextSize(17);
+                  inputEdit.setBackground(null);
+                  inputEdit.setMinLines(2);
+                  inputEdit.setMaxLines(4);
+                  inputEdit.addTextChangedListener(new TextWatcher() {
+                      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                          updatePreview();
+                      }
+                      @Override public void afterTextChanged(Editable s) {}
+                  });
+                  inputBox.addView(inputEdit, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                  LinearLayout.LayoutParams ibParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  ibParams.bottomMargin = dp(14);
+                  mainPanel.addView(inputBox, ibParams);
+
+                  // Живой мини-экран предпросмотра
+                  LinearLayout previewCard = new LinearLayout(this);
+                  previewCard.setOrientation(LinearLayout.VERTICAL);
+                  previewCard.setGravity(Gravity.CENTER);
+                  previewCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+                  previewText = new TextView(this);
+                  previewText.setGravity(Gravity.CENTER);
+                  previewText.setSingleLine(true);
+                  previewText.setTextSize(26);
+                  previewCard.addView(previewText);
+                  previewCard.setTag("previewCard");
+
+                  LinearLayout.LayoutParams pcParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, dp(76));
+                  pcParams.bottomMargin = dp(16);
+                  mainPanel.addView(previewCard, pcParams);
+
+                  // Блок: ШРИФТ
+                  mainPanel.addView(makeSectionLabel("ШРИФТ"));
+                  HorizontalScrollView fontScroll = new HorizontalScrollView(this);
+                  fontScroll.setHorizontalScrollBarEnabled(false);
+                  fontRow = new LinearLayout(this);
+                  fontRow.setOrientation(LinearLayout.HORIZONTAL);
+                  fontScroll.addView(fontRow);
+                  LinearLayout.LayoutParams fsParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  fsParams.bottomMargin = dp(14);
+                  mainPanel.addView(fontScroll, fsParams);
+
+                  // Блок: РЕЖИМ (Авто / Статика / Конвейер)
+                  mainPanel.addView(makeSectionLabel("РЕЖИМ ПОКАЗА"));
+                  modeRow = new LinearLayout(this);
+                  modeRow.setOrientation(LinearLayout.HORIZONTAL);
+                  modeRow.setBackground(makeInsetGroove(22));
+                  modeRow.setPadding(dp(4), dp(4), dp(4), dp(4));
+                  LinearLayout.LayoutParams mrParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  mrParams.bottomMargin = dp(14);
+                  mainPanel.addView(modeRow, mrParams);
+
+                  // Блок: СКОРОСТЬ КОНВЕЙЕРА
+                  speedLabel = makeSectionLabel("СКОРОСТЬ КОНВЕЙЕРА: 240");
+                  mainPanel.addView(speedLabel);
+
+                  SeekBar speedBar = new SeekBar(this);
+                  speedBar.setMax(500);
+                  speedBar.setProgress(speedLevel - 80);
+                  speedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override
+                      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                          speedLevel = 80 + progress;
+                          speedLabel.setText("СКОРОСТЬ КОНВЕЙЕРА: " + speedLevel);
+                      }
+                      @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                      @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+                  });
+                  LinearLayout.LayoutParams sbParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  sbParams.bottomMargin = dp(14);
+                  mainPanel.addView(speedBar, sbParams);
+
+                  // Блок: ТЕМА ЭКРАНА
+                  mainPanel.addView(makeSectionLabel("ЦВЕТ ЭКРАНА"));
+                  themeRow = new LinearLayout(this);
+                  themeRow.setOrientation(LinearLayout.HORIZONTAL);
+                  LinearLayout.LayoutParams trParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  trParams.bottomMargin = dp(14);
+                  mainPanel.addView(themeRow, trParams);
+
+                  // Эффекты: Зеркало + Пульс
+                  LinearLayout fxRow = new LinearLayout(this);
+                  fxRow.setOrientation(LinearLayout.HORIZONTAL);
+                  mirrorPill = makeToggleChip("Зеркало");
+                  mirrorPill.setOnClickListener(new View.OnClickListener() {
+                      @Override public void onClick(View v) {
+                          mirrorOn = !mirrorOn;
+                          renderControls();
+                      }
+                  });
+                  LinearLayout.LayoutParams mp1 = new LinearLayout.LayoutParams(0, dp(46), 1f);
+                  mp1.rightMargin = dp(10);
+                  fxRow.addView(mirrorPill, mp1);
+
+                  pulsePill = makeToggleChip("Пульс");
+                  pulsePill.setOnClickListener(new View.OnClickListener() {
+                      @Override public void onClick(View v) {
+                          pulseOn = !pulseOn;
+                          renderControls();
+                      }
+                  });
+                  fxRow.addView(pulsePill, new LinearLayout.LayoutParams(0, dp(46), 1f));
+                  mainPanel.addView(fxRow);
+
+                  // Недавние фразы (Your last project)
+                  mainPanel.addView(makeSectionLabel("НЕДАВНИЕ"));
+                  HorizontalScrollView histScroll = new HorizontalScrollView(this);
+                  histScroll.setHorizontalScrollBarEnabled(false);
+                  historyRow = new LinearLayout(this);
+                  historyRow.setOrientation(LinearLayout.HORIZONTAL);
+                  histScroll.addView(historyRow);
+                  mainPanel.addView(histScroll);
+
+                  LinearLayout.LayoutParams mpParams = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  mpParams.bottomMargin = dp(16);
+                  root.addView(mainPanel, mpParams);
+
+                  // Нижняя капсула запуска (как нижний блок с upload на референсе)
+                  LinearLayout launchDock = new LinearLayout(this);
+                  launchDock.setOrientation(LinearLayout.HORIZONTAL);
+                  launchDock.setGravity(Gravity.CENTER_VERTICAL);
+                  launchDock.setBackground(makeNeumorphic(COL_PANEL, COL_SHADOW, 34));
+                  launchDock.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+                  TextView showBtn = new TextView(this);
+                  showBtn.setText("▶   ПОКАЗАТЬ НА ВЕСЬ ЭКРАН");
+                  showBtn.setTextColor(COL_TEXT_MAIN);
+                  showBtn.setTextSize(15);
+                  showBtn.setTypeface(null, Typeface.BOLD);
+                  showBtn.setGravity(Gravity.CENTER);
+                  showBtn.setBackground(makeInsetGroove(26));
+                  showBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          launchDisplay(selectedMode);
+                      }
+                  });
+                  LinearLayout.LayoutParams sbDock = new LinearLayout.LayoutParams(0, dp(56), 1f);
+                  sbDock.rightMargin = dp(10);
+                  launchDock.addView(showBtn, sbDock);
+
+                  // Круглая кнопка быстрого запуска именно конвейера
+                  TextView tickerQuickBtn = new TextView(this);
+                  tickerQuickBtn.setText("»");
+                  tickerQuickBtn.setTextColor(COL_TEXT_MAIN);
+                  tickerQuickBtn.setTextSize(24);
+                  tickerQuickBtn.setTypeface(null, Typeface.BOLD);
+                  tickerQuickBtn.setGravity(Gravity.CENTER);
+                  tickerQuickBtn.setBackground(makeNeumorphic(COL_CARD, COL_SHADOW, 28));
+                  tickerQuickBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          launchDisplay(BigTextView.MODE_CONVEYOR);
+                      }
+                  });
+                  launchDock.addView(tickerQuickBtn, new LinearLayout.LayoutParams(dp(56), dp(56)));
+
+                  root.addView(launchDock, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                  setContentView(scroll);
+                  renderControls();
+                  renderHistory();
+                  updatePreview();
+              }
+
+              private void launchDisplay(int modeToUse) {
+                  String txt = inputEdit.getText().toString().trim();
+                  if (txt.isEmpty()) txt = "BIG TEXT";
+                  addToHistory(txt);
+
+                  Intent i = new Intent(this, DisplayActivity.class);
+                  i.putExtra("text", txt);
+                  i.putExtra("fontStyle", selectedFont);
+                  i.putExtra("mode", modeToUse);
+                  i.putExtra("bgColor", THEME_BG[selectedTheme]);
+                  i.putExtra("textColor", THEME_FG[selectedTheme]);
+                  i.putExtra("speed", (float) speedLevel);
+                  i.putExtra("mirror", mirrorOn);
+                  i.putExtra("pulse", pulseOn);
+                  startActivity(i);
+              }
+
+              private void updatePreview() {
+                  String txt = inputEdit.getText().toString().trim();
+                  if (txt.isEmpty()) txt = "BIG TEXT";
+                  previewText.setText(txt);
+                  previewText.setTextColor(THEME_FG[selectedTheme]);
+                  FontStyle.applyToTextView(previewText, selectedFont);
+
+                  View parent = (View) previewText.getParent();
+                  GradientDrawable bg = new GradientDrawable();
+                  bg.setColor(THEME_BG[selectedTheme]);
+                  bg.setCornerRadius(dp(20));
+                  bg.setStroke(dp(1), COL_SHADOW);
+                  parent.setBackground(bg);
+              }
+
+              private void renderControls() {
+                  // Шрифты
+                  fontRow.removeAllViews();
+                  for (int i = 0; i < FontStyle.NAMES.length; i++) {
+                      final int idx = i;
+                      TextView chip = new TextView(this);
+                      chip.setText(FontStyle.NAMES[i]);
+                      chip.setTextSize(14);
+                      chip.setGravity(Gravity.CENTER);
+                      FontStyle.applyToTextView(chip, idx);
+                      boolean active = (idx == selectedFont);
+                      chip.setTextColor(active ? COL_TEXT_MAIN : COL_TEXT_SUB);
+                      chip.setBackground(active
+                              ? makeNeumorphic(COL_HIGHLIGHT, COL_SHADOW, 18)
+                              : makeInsetGroove(18));
+                      chip.setPadding(dp(16), 0, dp(16), 0);
+                      chip.setOnClickListener(new View.OnClickListener() {
+                          @Override public void onClick(View v) {
+                              selectedFont = idx;
+                              renderControls();
+                              updatePreview();
+                          }
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                              ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+                      lp.rightMargin = dp(8);
+                      fontRow.addView(chip, lp);
+                  }
+
+                  // Режимы
+                  modeRow.removeAllViews();
+                  String[] modes = {"Авто", "Статика", "Конвейер"};
+                  for (int i = 0; i < modes.length; i++) {
+                      final int idx = i;
+                      TextView tab = new TextView(this);
+                      tab.setText(modes[i]);
+                      tab.setTextSize(14);
+                      tab.setTypeface(null, Typeface.BOLD);
+                      tab.setGravity(Gravity.CENTER);
+                      boolean active = (idx == selectedMode);
+                      tab.setTextColor(active ? COL_TEXT_MAIN : COL_TEXT_SUB);
+                      tab.setBackground(active ? makeNeumorphic(COL_HIGHLIGHT, COL_SHADOW, 18) : null);
+                      tab.setOnClickListener(new View.OnClickListener() {
+                          @Override public void onClick(View v) {
+                              selectedMode = idx;
+                              renderControls();
+                          }
+                      });
+                      modeRow.addView(tab, new LinearLayout.LayoutParams(0, dp(44), 1f));
+                  }
+
+                  // Темы
+                  themeRow.removeAllViews();
+                  for (int i = 0; i < THEME_NAMES.length; i++) {
+                      final int idx = i;
+                      TextView chip = new TextView(this);
+                      chip.setText(THEME_NAMES[i]);
+                      chip.setTextSize(13);
+                      chip.setTypeface(null, Typeface.BOLD);
+                      chip.setGravity(Gravity.CENTER);
+                      boolean active = (idx == selectedTheme);
+                      chip.setTextColor(THEME_FG[i]);
+                      GradientDrawable bg = new GradientDrawable();
+                      bg.setColor(THEME_BG[i]);
+                      bg.setCornerRadius(dp(16));
+                      bg.setStroke(dp(active ? 3 : 1), active ? COL_TEXT_MAIN : COL_SHADOW);
+                      chip.setBackground(bg);
+                      chip.setOnClickListener(new View.OnClickListener() {
+                          @Override public void onClick(View v) {
+                              selectedTheme = idx;
+                              renderControls();
+                              updatePreview();
+                          }
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+                      if (i < THEME_NAMES.length - 1) lp.rightMargin = dp(8);
+                      themeRow.addView(chip, lp);
+                  }
+
+                  styleToggle(mirrorPill, mirrorOn);
+                  styleToggle(pulsePill, pulseOn);
+              }
+
+              private void styleToggle(TextView tv, boolean on) {
+                  tv.setTextColor(on ? COL_TEXT_MAIN : COL_TEXT_SUB);
+                  tv.setBackground(on
+                          ? makeNeumorphic(COL_HIGHLIGHT, COL_SHADOW, 18)
+                          : makeInsetGroove(18));
+              }
+
+              private void renderHistory() {
+                  historyRow.removeAllViews();
+                  for (int i = 0; i < history.size(); i++) {
+                      final String phrase = history.get(i);
+                      TextView pill = new TextView(this);
+                      pill.setText(phrase.length() > 18 ? (phrase.substring(0, 18) + "…") : phrase);
+                      pill.setTextColor(COL_TEXT_MAIN);
+                      pill.setTextSize(13);
+                      pill.setGravity(Gravity.CENTER);
+                      pill.setBackground(makeNeumorphic(COL_CARD, COL_SHADOW, 16));
+                      pill.setPadding(dp(14), 0, dp(14), 0);
+                      pill.setOnClickListener(new View.OnClickListener() {
+                          @Override public void onClick(View v) {
+                              inputEdit.setText(phrase);
+                              inputEdit.setSelection(phrase.length());
+                          }
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                              ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+                      lp.rightMargin = dp(8);
+                      historyRow.addView(pill, lp);
+                  }
+              }
+
+              private TextView makeSectionLabel(String text) {
+                  TextView tv = new TextView(this);
+                  tv.setText(text);
+                  tv.setTextColor(COL_TEXT_SUB);
+                  tv.setTextSize(11);
+                  tv.setLetterSpacing(0.12f);
+                  tv.setTypeface(null, Typeface.BOLD);
+                  tv.setPadding(dp(4), dp(8), 0, dp(6));
+                  return tv;
+              }
+
+              private TextView makeToggleChip(String text) {
+                  TextView tv = new TextView(this);
+                  tv.setText(text);
+                  tv.setTextSize(14);
+                  tv.setTypeface(null, Typeface.BOLD);
+                  tv.setGravity(Gravity.CENTER);
+                  return tv;
+              }
+
+              private TextView makeOutlineCircle(String label) {
+                  TextView tv = new TextView(this);
+                  tv.setText(label);
+                  tv.setTextColor(COL_TEXT_SUB);
+                  tv.setTextSize(12);
+                  tv.setGravity(Gravity.CENTER);
+                  GradientDrawable bg = new GradientDrawable();
+                  bg.setShape(GradientDrawable.OVAL);
+                  bg.setColor(Color.TRANSPARENT);
+                  bg.setStroke(dp(1), COL_BADGE);
+                  tv.setBackground(bg);
+                  tv.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+                  return tv;
+              }
+
+              private Drawable makeNeumorphic(int fillColor, int shadowColor, int radiusDp) {
+                  GradientDrawable shadow = new GradientDrawable();
+                  shadow.setColor(shadowColor);
+                  shadow.setCornerRadius(dp(radiusDp));
+
+                  GradientDrawable face = new GradientDrawable();
+                  face.setColor(fillColor);
+                  face.setCornerRadius(dp(radiusDp));
+                  face.setStroke(dp(1), COL_HIGHLIGHT);
+
+                  LayerDrawable layer = new LayerDrawable(new Drawable[]{shadow, face});
+                  layer.setLayerInset(0, dp(2), dp(4), 0, 0);
+                  layer.setLayerInset(1, 0, 0, dp(2), dp(4));
+                  return layer;
+              }
+
+              private Drawable makeInsetGroove(int radiusDp) {
+                  GradientDrawable outer = new GradientDrawable();
+                  outer.setColor(COL_INSET_OUTER);
+                  outer.setCornerRadius(dp(radiusDp));
+
+                  GradientDrawable inner = new GradientDrawable();
+                  inner.setColor(COL_INSET_INNER);
+                  inner.setCornerRadius(dp(radiusDp));
+
+                  LayerDrawable layer = new LayerDrawable(new Drawable[]{outer, inner});
+                  layer.setLayerInset(0, 0, 0, 0, 0);
+                  layer.setLayerInset(1, dp(2), dp(3), 0, 0);
+                  return layer;
+              }
+
+              private void addToHistory(String phrase) {
+                  history.remove(phrase);
+                  history.add(0, phrase);
+                  while (history.size() > 8) history.remove(history.size() - 1);
+                  saveHistory();
+                  renderHistory();
+              }
+
+              private void saveHistory() {
+                  try {
+                      JSONArray arr = new JSONArray();
+                      for (String s : history) arr.put(s);
+                      SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                      sp.edit().putString(KEY_HISTORY, arr.toString()).apply();
+                  } catch (Exception e) {}
+              }
+
+              private void loadHistory() {
+                  history.clear();
+                  try {
+                      SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                      JSONArray arr = new JSONArray(sp.getString(KEY_HISTORY, "[]"));
+                      for (int i = 0; i < arr.length(); i++) {
+                          history.add(arr.getString(i));
+                      }
+                  } catch (Exception e) {}
+                  if (history.isEmpty()) {
+                      history.add("ПРИВЕТ!");
+                      history.add("ПОДХОЖУ ЧЕРЕЗ 5 МИНУТ");
+                  }
+              }
+
+              private int dp(int v) {
+                  return (int) (v * getResources().getDisplayMetrics().density);
+              }
+          }
+          EOF
+
+      - name: Build Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BigText-Modern-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
